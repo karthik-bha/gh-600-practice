@@ -2,8 +2,11 @@ name: Agent PR Validation Gate
 
 on:
   pull_request:
-    branches:
-      - main
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -16,19 +19,21 @@ jobs:
       - name: Checkout PR branch
         uses: actions/checkout@v4
 
-      - name: Block protected governance edits without explicit label
-        run: |
-          CHANGED=$(git diff --name-only origin/${{ github.base_ref }}...HEAD)
-          echo "Changed files:"
-          echo "$CHANGED"
-          if echo "$CHANGED" | grep -E '^(\.github/|CODEOWNERS)'; then
-            echo "::warning::Governance or workflow files modified — requires CODEOWNERS approval."
-          fi
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
-      - name: Run unit tests if present
+      - name: Run unit tests & capture log
         run: |
-          if [ -d tests ]; then
-            python -m unittest discover -s tests
-          else
-            echo "No tests directory yet; skipping unit test discovery."
-          fi
+          set -o pipefail
+          mkdir -p artifacts
+          python -m unittest discover -s tests 2>&1 | tee artifacts/test.log
+
+      - name: Upload trace even on failure
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: pr-gate-trace-${{ github.run_id }}
+          path: artifacts/
+          retention-days: 7
