@@ -15,14 +15,17 @@ jobs:
     steps:
       - name: Checkout PR branch
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Block protected governance edits without explicit label
+      - name: Flag protected governance edits
         run: |
-          CHANGED=$(git diff --name-only origin/${{ github.base_ref }}...HEAD)
-          echo "Changed files:"
+          git fetch origin "${{ github.base_ref }}:${{ github.base_ref }}" --depth=1 || git fetch origin "${{ github.base_ref }}"
+          BASE_REF="refs/remotes/origin/${{ github.base_ref }}"
+          CHANGED=$(git diff --name-only "${BASE_REF}...HEAD")
           echo "$CHANGED"
           if echo "$CHANGED" | grep -E '^(\.github/|CODEOWNERS)'; then
-            echo "::warning::Governance or workflow files modified — requires CODEOWNERS approval."
+            echo "::warning::Governance files changed — ruleset + CODEOWNERS required."
           fi
 
       - name: Run unit tests if present
